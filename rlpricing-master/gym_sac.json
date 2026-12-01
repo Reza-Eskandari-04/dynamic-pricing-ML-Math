@@ -3,7 +3,8 @@
     "policy_kwargs": {
       "layers": [128, 128, 128]
     },
-    "random_exploration": 0.2
+    "random_exploration": 0.2,
+    "device": "cpu"
   },
   "train_timesteps": 500000,
   "model": "sac",

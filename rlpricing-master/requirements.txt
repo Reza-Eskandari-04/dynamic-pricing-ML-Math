@@ -1,0 +1,34 @@
+# Pinned to versions this fixed codebase was actually installed against and
+# smoke-tested on (2026-09). The original repo shipped with no dependency
+# manifest at all, which was the single biggest reproducibility problem noted
+# in the code-status report -- this file replaces that gap.
+#
+# Two ML frameworks are both required, and that's expected, not a mistake:
+#   - tensorflow/keras : the custom DQN implementation in gymql/ql.py (Keras backend)
+#   - torch            : stable_baselines3 (used for SAC/DDPG) is PyTorch-based
+numpy==2.4.6
+gymnasium==1.3.0
+stable-baselines3==2.9.0
+tensorflow==2.21.0
+torch==2.14.0
+matplotlib==3.11.2
+psutil==7.2.2
+# Phase 3 (Bayesian optimization layer, hpo/): Optuna's GPSampler needs scipy
+# (and torch, above). Versions = those installed on the thesis laptop.
+optuna==5.0.0
+scipy==1.18.1
+
+# IMPORTANT -- install-time caveat (CPU-only / no-GPU machines, e.g. a plain
+# `pip install -r requirements.txt`):
+# A plain PyPI install of `torch` on Linux also pulls in `triton` as a
+# transitive dependency. On a machine with no GPU (like the sandbox this was
+# tested in), the moment stable_baselines3 builds a SAC/DDPG model, torch's
+# optimizer construction lazily imports triton, and triton's own native
+# initialization SEGFAULTS (hard crash, not a Python exception) in that
+# environment. This is an environment/installation issue, not a bug in this
+# codebase. Fix: after installing requirements.txt, run:
+#     pip uninstall -y triton
+# torch itself keeps working fine without it (triton is only needed for
+# torch.compile-style GPU kernel fusion, which this project does not use).
+# If you install on a machine WITH a working CUDA GPU, triton may be fine to
+# keep -- this was only confirmed necessary on CPU-only setups.

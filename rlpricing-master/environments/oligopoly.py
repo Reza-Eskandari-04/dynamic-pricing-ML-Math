@@ -1,6 +1,7 @@
-import gym
+# COMPAT FIX (2026): see environments/duopoly.py for why gym -> gymnasium.
+import gymnasium as gym
 import numpy as np
-from gym import spaces
+from gymnasium import spaces
 
 from simtools import get_history, store_oligopoly_history
 from strategies import get_strat
@@ -56,10 +57,10 @@ class OligopolyEnv(gym.Env):
             self.action_space = spaces.Box(low=-self.space_length, high=self.space_length, shape=(1,))
         else:
             self.space_length = (self.max_p - self.min_p) / self.step_size
-            self.action_space = spaces.Discrete(self.space_length)
+            self.action_space = spaces.Discrete(int(self.space_length))  # COMPAT FIX: gymnasium requires int n
 
         self.observation_space = spaces.Box(low=0, high=100,
-                                            shape=(len(comp_params), ), dtype=np.float)
+                                            shape=(len(comp_params), ), dtype=np.float32)  # COMPAT FIX: np.float -> np.float32
 
         # Calculation params (Demand sim, length of an episode, factor for running average ref price)
         self.sim = OligopolyCustomerSimulator(len(comp_params), **sim_params)
@@ -125,9 +126,13 @@ class OligopolyEnv(gym.Env):
             self.history[i].profits.append(profits[i])
         self.overall_profits += profits
 
-        return self.prices[1:], profits[0], False, {}
+        # COMPAT FIX: gymnasium 5-value step() (see duopoly.py for the same fix).
+        return self.prices[1:].astype(np.float32), profits[0], False, False, {}
 
-    def reset(self):
+    def reset(self, seed=None, options=None):
+        # COMPAT FIX: gymnasium reset(seed=..., options=...) -> (observation, info).
+        super().reset(seed=seed)
+
         self.episodes = 0
         self.timings = np.asarray([self.agent_intervall] + [c.intervall for c in self.comp])
         self.prices = np.ones_like(self.prices)
@@ -136,7 +141,7 @@ class OligopolyEnv(gym.Env):
         self.ref_p = 30
         self.time = 0
 
-        return self.prices[1:]
+        return self.prices[1:].astype(np.float32), {}
 
     def render(self, mode='human', close=False):
         pass

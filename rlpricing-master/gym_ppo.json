@@ -1,0 +1,12 @@
+{
+  "model_params": {
+    "policy_kwargs": {
+      "net_arch": [128, 128, 128]
+    },
+    "device": "cpu"
+  },
+  "train_timesteps": 500000,
+  "model": "ppo",
+  "num_experiments": 5,
+  "plot_strats": true
+}

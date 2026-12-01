@@ -1,8 +1,15 @@
 {
+  "gym_params": {
+    "mode": "discrete"
+  },
+  "model": "ql",
   "model_params": {
     "store_type": "prioritized",
     "use_double": true,
     "sample_size": 512,
+    "store_params": {
+      "size": 10000
+    },
     "network_params": {
       "optimizer_args": {
         "lr": 0.0005

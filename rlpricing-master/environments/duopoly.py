@@ -1,6 +1,10 @@
-import gym
+# COMPAT FIX (2026): the old `gym` package's API (bare reset(), 4-tuple step())
+# is superseded by `gymnasium`, which stable_baselines3 requires. We import
+# gymnasium under the old name so the rest of this file (and strategies/, which
+# does not touch gym directly) needs no further changes.
+import gymnasium as gym
 import numpy as np
-from gym import spaces
+from gymnasium import spaces
 
 from simtools import update_ref, CustomerSimulator, get_history, store_history
 from strategies import get_strat
@@ -37,7 +41,10 @@ class DiscreteRelativeSpaceHandler(SpaceHandler):
         self.space_length = ((self.max_p - self.min_p) / self.step_size) + 1
 
     def get_action_space(self):
-        return spaces.Discrete(self.space_length)
+        # COMPAT FIX: gymnasium's spaces.Discrete requires an actual int for `n`
+        # (old gym silently accepted a float); self.space_length itself is left
+        # as a float since fix_action() below does float arithmetic with it.
+        return spaces.Discrete(int(self.space_length))
 
     def fix_action(self, price, comp_price):
         return self.min_p + (price * self.step_size) if (price < self.space_length - 1) else comp_price - 1
@@ -46,7 +53,7 @@ class DiscreteRelativeSpaceHandler(SpaceHandler):
 class DiscreteSpaceHandler(SpaceHandler):
     def get_action_space(self):
         space_length = (self.max_p - self.min_p) / self.step_size
-        return spaces.Discrete(space_length)
+        return spaces.Discrete(int(space_length))  # COMPAT FIX: see DiscreteRelativeSpaceHandler above
 
     def fix_action(self, price, comp_price):
         return self.min_p + (price * self.step_size)
@@ -79,7 +86,7 @@ class MarketEnv(gym.Env):
         self.action_space = self.space_handler.get_action_space()
 
         self.observation_space = spaces.Box(low=0, high=100,
-                                            shape=(2, ), dtype=np.float)
+                                            shape=(2, ), dtype=np.float32)  # COMPAT FIX: np.float -> np.float32
 
         # Calculation params (Demand sim, length of an episode, factor for running average ref price)
         self.w = w
@@ -133,9 +140,16 @@ class MarketEnv(gym.Env):
 
         self.episodes += 1
 
-        return np.asarray([self.ref_p, self.price_b]), profits_a, False, {}
+        # COMPAT FIX: gymnasium's step() returns 5 values (terminated, truncated
+        # split out from the old single `done` flag). We have no terminal state
+        # in this environment, so both stay False, matching the old `False`.
+        return np.asarray([self.ref_p, self.price_b], dtype=np.float32), profits_a, False, False, {}
 
-    def reset(self):
+    def reset(self, seed=None, options=None):
+        # COMPAT FIX: gymnasium calls reset(seed=..., options=...) and expects
+        # (observation, info) back, not just the observation.
+        super().reset(seed=seed)
+
         self.price_b = 30
         self.ref_p = 30
 
@@ -147,7 +161,7 @@ class MarketEnv(gym.Env):
 
         self.episodes = 0
 
-        return np.asarray([self.ref_p, self.price_b])
+        return np.asarray([self.ref_p, self.price_b], dtype=np.float32), {}
 
     def render(self, mode='human', close=False):
         pass # print("Current standing {}/{}".format(self.overall_profits_a, self.overall_profits_b))
@@ -173,7 +187,12 @@ class DoubleMarketEnv(object):
         self.space_handler_b = get_action_space_handler(mode_b)(min_p, max_p, self.step_size)
 
         self.observation_space = spaces.Box(low=0, high=100,
-                                        shape=(2, ), dtype=np.float)
+                                        shape=(2, ), dtype=np.float32)  # COMPAT FIX: np.float -> np.float32
+        # NOTE: DoubleMarketEnv (used only by sim_double.py, out of scope for this
+        # pass) still uses the pre-gymnasium step()/reset() signatures below
+        # (4-tuple step, bare reset). Only the dtype was fixed here so importing
+        # this file doesn't crash on modern NumPy; sim_double.py itself was not
+        # ported to stable_baselines3 / gymnasium.
 
         # Calculation params (Demand sim, length of an episode, factor for running average ref price)
         self.w = w

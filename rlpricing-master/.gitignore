@@ -116,3 +116,7 @@ cplex
 infile.csv
 input.txt
 learning_curve_out.txt
+# Local environment and generated outputs
+.venv/
+results/
+experiments/

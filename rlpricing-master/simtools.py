@@ -43,6 +43,21 @@ def update_ref(old_ref, price, w=0.9):
     return (old_ref * w) + ((1 - w) * price)
 
 
+# COMPAT FIX (2026): observation dtype is now explicitly np.float32 (see
+# environments/duopoly.py, oligopoly.py -- required by the gymnasium API that
+# stable_baselines3 needs), so prices/profits computed from it are numpy
+# scalars (np.float32/np.int64), which the standard json module cannot
+# serialize on its own ("Object of type float32 is not JSON serializable").
+# This encoder converts any numpy scalar to its native Python equivalent.
+class _NumpyJSONEncoder(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, np.generic):
+            return o.item()
+        if isinstance(o, np.ndarray):
+            return o.tolist()
+        return super().default(o)
+
+
 def store_history(path, a_profits, b_profits, history_a, history_b, losses=None):
     data = {
         "a_profits": a_profits,
@@ -52,7 +67,7 @@ def store_history(path, a_profits, b_profits, history_a, history_b, losses=None)
         "losses": losses
     }
     with open(path, "w") as file:
-        json.dump(data, file)
+        json.dump(data, file, cls=_NumpyJSONEncoder)
 
 
 def store_oligopoly_history(path, histories):
@@ -60,12 +75,15 @@ def store_oligopoly_history(path, histories):
         a._asdict() for a in histories
     ]
     with open(path, "w") as file:
-        json.dump(data, file)
+        json.dump(data, file, cls=_NumpyJSONEncoder)
 
 
 def update(d, u):
     for k, v in u.items():
-        if isinstance(v, collections.Mapping):
+        # NOTE (compat fix, 2026): collections.Mapping was removed in Python 3.10+;
+        # the ABC now lives in collections.abc. This function is called on every
+        # JSON config merge in sim_with_gym.py, so this was breaking every run.
+        if isinstance(v, collections.abc.Mapping):
             d[k] = update(d.get(k, {}), v)
         else:
             d[k] = v

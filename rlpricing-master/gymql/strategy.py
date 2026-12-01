@@ -4,14 +4,24 @@ import numpy as np
 
 from .store import UniformStore, PrioritizedStore
 
-from gymql.ql import QLModel
+# BUG FIX (not a compat fix -- pre-existing in the original code, found by
+# actually running it): this file imported the real DQN network class from
+# gymql.ql as `QLModel`, then immediately redefined a *different* class also
+# named `QLModel` right below. In Python, that second definition silently
+# shadows the import within this module. So `self.q = QLModel(...)` inside
+# this class's own __init__ was recursively calling *itself* (this adapter
+# class) instead of the actual network from gymql.ql -- passing its own
+# num_features/num_prices ints where `env` was expected, which crashed with
+# "'int' object has no attribute 'action_space'" the moment DQN was run.
+# Renaming the import on this line fixes the shadowing.
+from gymql.ql import QLModel as QNetworkModel
 
 
 class QLModel(object):
     def __init__(self, _, env, **kwargs):
         self.num_prices = math.floor(env.action_space.n)
         self.num_features = env.observation_space.shape[0]
-        self.q = QLModel(self.num_features, self.num_prices, **kwargs)
+        self.q = QNetworkModel(self.num_features, self.num_prices, **kwargs)
         self.periodic_profits = []
         self.last_train = 0
         self.overall_eps = 0
@@ -36,6 +46,13 @@ class QLModel(object):
             price = self.learn_single(state)
             last_state = state
             state, rewards, done, info = self.env.step([[price]])
+            # COMPAT FIX (2026): env.step() on a (DummyVec-wrapped) env returns
+            # rewards as a length-1 numpy array, not a scalar. Older NumPy
+            # silently allowed assigning that into a single array slot
+            # (predicted[pos] = ... in gymql/ql.py's train()); NumPy 2.x raises
+            # "ValueError: setting an array element with a sequence" for it.
+            # Extracting the scalar here (once, at the source) fixes that.
+            rewards = float(np.asarray(rewards).reshape(-1)[0])
             state = self.normalize_state(state)
             self.store.store(last_state, price, rewards, state)
             if done:

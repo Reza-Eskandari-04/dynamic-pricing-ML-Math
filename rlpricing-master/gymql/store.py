@@ -132,7 +132,15 @@ class PrioritizedStore(object):
             batch_idx.append(idx)
             batch_memory.append(data)
 
-        ISWeights = np.vstack(ISWeights)
+        # BUG FIX (not a compat fix -- pre-existing, found by actually running
+        # this code path): np.vstack() of a list of scalars produces shape
+        # (n, 1), not (n,) like UniformStore.get_sample() returns. QLModel.train()
+        # (gymql/ql.py) does `batch_weights[i] = weights[idx]`, expecting a
+        # single scalar; with the extra dimension, weights[idx] is itself a
+        # length-1 array, which older NumPy silently accepted there and NumPy
+        # 2.x rejects ("setting an array element with a sequence"). Reshaping
+        # to 1D here matches UniformStore's shape and fixes it at the source.
+        ISWeights = np.vstack(ISWeights).reshape(-1)
         ISWeights = np.power(ISWeights, -self.beta) / maxiwi  # normalize
         return batch_memory, batch_idx, ISWeights
 
